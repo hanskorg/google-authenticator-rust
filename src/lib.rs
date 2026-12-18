@@ -84,13 +84,17 @@ macro_rules! verify_code {
 /// A macro that can be used for convenient access to the function
 /// `GoogleAuthenticator::qr_code_url`, by providing a default of 200 to the `width` parameter, 200
 /// to the `height` parameter, and `ErrorCorrectionLevel::Medium` to the `level` parameter.
+///
+/// The returned URL is a local `data:image/svg+xml;charset=utf-8,...` URI and does not send the
+/// secret to a third-party service.
 #[macro_export]
+#[cfg(feature = "with-qrcode")]
 macro_rules! qr_code_url {
     ($secret: expr, $name: expr, $title: expr, $width: expr, $height: expr, $level: expr) => {
-        GA_AUTH.qr_code_url($secret, $name, $title, $width, $height, $level)
+        $crate::GA_AUTH.qr_code_url($secret, $name, $title, $width, $height, $level)
     };
     ($secret: expr, $name: expr, $title: expr) => {
-        GA_AUTH.qr_code_url(
+        $crate::GA_AUTH.qr_code_url(
             $secret,
             $name,
             $title,
@@ -105,12 +109,13 @@ macro_rules! qr_code_url {
 /// `GoogleAuthenticator::qr_code`, by providing a default of 200 to the `width` parameter, 200
 /// to the `height` parameter, and `ErrorCorrectionLevel::Medium` to the `level` parameter.
 #[macro_export]
+#[cfg(feature = "with-qrcode")]
 macro_rules! qr_code {
     ($secret: expr, $name: expr, $title: expr, $width: expr, $height: expr, $level: expr) => {
-        GA_AUTH.qr_code($secret, $name, $title, $width, $height, $level)
+        $crate::GA_AUTH.qr_code($secret, $name, $title, $width, $height, $level)
     };
     ($secret: expr, $name: expr, $title: expr) => {
-        GA_AUTH.qr_code(
+        $crate::GA_AUTH.qr_code(
             $secret,
             $name,
             $title,
@@ -164,7 +169,7 @@ pub unsafe extern "C" fn qr_code(
 /// A function that can be used for convenient access to the function
 /// `qr_code_url`, by providing a default of 200 to the `width` parameter, 200
 /// to the `height` parameter, and `ErrorCorrectionLevel::Medium` to the `level` parameter.
-#[cfg(feature = "clib")]
+#[cfg(all(feature = "with-qrcode", feature = "clib"))]
 #[no_mangle]
 pub unsafe extern "C" fn qr_code_url(
     secret: *const c_char,
@@ -272,15 +277,23 @@ mod tests {
     }
 
     #[test]
+    fn test_otpauth_url() {
+        let auth = GoogleAuthenticator::new();
+        let secret = "I3VFM3JKMNDJCDH5BMBEEQAW6KJ6NOE3";
+        assert_eq!(
+            auth.otpauth_url(secret, "secret code", "hi there"),
+            "otpauth://totp/secret%20code?secret=I3VFM3JKMNDJCDH5BMBEEQAW6KJ6NOE3&issuer=hi%20there&algorithm=SHA1&digits=6&period=30"
+        );
+    }
+
+    #[test]
     #[cfg(feature = "with-qrcode")]
     fn test_qr_code_url() {
         let auth = GoogleAuthenticator::new();
         let secret = "I3VFM3JKMNDJCDH5BMBEEQAW6KJ6NOE3";
         let url = auth.qr_code_url(secret, "secret code", "hi there", 0, 0, Medium);
-        println!("{}", url);
-        let resp = ureq::get(&url).call();
-        assert!(resp)
-        // panic!();
+        assert!(url.starts_with("data:image/svg+xml;charset=utf-8,"));
+        assert!(!url.contains("googleapis.com"));
     }
 
     #[test]
@@ -288,8 +301,10 @@ mod tests {
     fn test_qr_code() {
         let auth = GoogleAuthenticator::new();
         let secret = "I3VFM3JKMNDJCDH5BMBEEQAW6KJ6NOE3";
-        auth.qr_code(secret, "secret_code", "hi", 0, 0, Medium)
+        let svg = auth
+            .qr_code(secret, "secret_code", "hi", 0, 0, Medium)
             .unwrap();
+        assert!(svg.contains("<svg"));
     }
 }
 
@@ -326,6 +341,7 @@ mod macro_tests {
     #[cfg(feature = "with-qrcode")]
     fn test_qr_code_url() {
         let secret = "I3VFM3JKMNDJCDH5BMBEEQAW6KJ6NOE3";
-        qr_code_url!(secret, "qr_code", "name");
+        let url = qr_code_url!(secret, "qr_code", "name");
+        assert!(url.starts_with("data:image/svg+xml;charset=utf-8,"));
     }
 }

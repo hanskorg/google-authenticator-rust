@@ -35,10 +35,7 @@ vc-ltl = "5.0.5"
 [target.aarch64-pc-windows-msvc.dependencies]
 vc-ltl = "5.0.5"
 
-[dev-dependencies]
-ureq = "2.6.1"
-
 [features]
-default = ["qrcode"]
+default = ["with-qrcode"]
 with-qrcode = ["qrcode"]
 clib = []

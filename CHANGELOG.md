@@ -3,7 +3,8 @@ All notable changes to this project will be documented in this file.
 This application follows the [Semantic Versioning standard](https://semver.org/).
 
 ## Unreleased
-- 
+- Replaced the deprecated Google Charts QR URL with a local `data:image/svg+xml` data URI.
+- Added `GoogleAuthenticator::otpauth_url` for standard `otpauth://` TOTP URIs.
 
 ## Version 0.3.0 (2021-11-15)
 - Removed all unsafe code. (#9)

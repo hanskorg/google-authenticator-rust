@@ -36,6 +36,8 @@ use qrcode::types::QrError;
 const SECRET_MAX_LEN: usize = 128;
 /// cbindgen:ignore
 const SECRET_MIN_LEN: usize = 16;
+/// cbindgen:ignore
+const TIME_STEP_SECONDS: u64 = 30;
 
 /// Controls the amount of fault tolerance that the QR code should accept. Require the feature
 /// flag `with-qrcode`.
@@ -227,17 +229,41 @@ impl GoogleAuthenticator {
         false
     }
 
-    /// Get QR-Code URL for image, from google charts. For the height and width, if a value of 0 is
-    /// provided, the default of `200px` is used. Level is the amount of fault tolerance that the
-    /// QR code should accept, see
+    /// Creates a standard `otpauth://` URI for use with authenticator apps or third-party QR code
+    /// generators.
+    ///
+    /// The URI includes the configured code length (`digits`), `algorithm=SHA1`, and `period=30`.
+    ///
+    /// ### Example
+    /// ```rust
+    /// use google_authenticator::GoogleAuthenticator;
+    ///
+    /// let authenticator = GoogleAuthenticator::new();
+    /// let uri = authenticator.otpauth_url(
+    ///     "I3VFM3JKMNDJCDH5BMBEEQAW6KJ6NOE3",
+    ///     "alice@example.com",
+    ///     "Example",
+    /// );
+    /// assert!(uri.starts_with("otpauth://totp/"));
+    /// ```
+    pub fn otpauth_url(&self, secret: &str, name: &str, title: &str) -> String {
+        self.create_scheme(name, secret, title)
+    }
+
+    /// Get a QR-code URL for an image. The returned URL is a local
+    /// `data:image/svg+xml;charset=utf-8,...` URL, so the secret is not sent to a third-party
+    /// service. For the height and width, if a value of 0 is provided, the default of `200px` is
+    /// used. `level` is the amount of fault tolerance that the QR code should accept, see
     /// [this page](https://en.wikipedia.org/wiki/QR_code#Error_correction) for more information.
+    ///
+    /// Returns an empty string if the QR code cannot be generated.
     ///
     /// ### Example
     /// ```rust
     /// use google_authenticator::{GoogleAuthenticator, ErrorCorrectionLevel};
     ///
     /// let authenticator = GoogleAuthenticator::new();
-    /// authenticator.qr_code_url(
+    /// let url = authenticator.qr_code_url(
     ///     "I3VFM3JKMNDJCDH5BMBEEQAW6KJ6NOE3",
     ///     "your company name",
     ///     "hello",
@@ -245,7 +271,9 @@ impl GoogleAuthenticator {
     ///     0,
     ///     ErrorCorrectionLevel::Medium,
     /// );
+    /// assert!(url.starts_with("data:image/svg+xml"));
     /// ```
+    #[cfg(feature = "with-qrcode")]
     pub fn qr_code_url(
         &self,
         secret: &str,
@@ -255,23 +283,17 @@ impl GoogleAuthenticator {
         height: u32,
         level: ErrorCorrectionLevel,
     ) -> String {
-        let width = if width == 0 { 200 } else { width };
-        let height = if height == 0 { 200 } else { height };
-
-        // Scheme will be a url to the totp we will use. Since it is a query parameter of the final
-        // url, it must be percent encoded. In turn, this means that `name` and `title` must be
-        // percent encoded twice for the final url to work if they contain characters that are not
-        // allowed in urls.
-        let scheme = Self::create_scheme(name, secret, title);
-        let scheme = utf8_percent_encode(&scheme, NON_ALPHANUMERIC);
-        format!(
-            "https://chart.googleapis.com/chart?chs={}x{}&chld={}|0&cht=qr&chl={}",
-            width, height, level, scheme
-        )
+        match self.qr_code(secret, name, title, width, height, level) {
+            Ok(svg) => format!(
+                "data:image/svg+xml;charset=utf-8,{}",
+                utf8_percent_encode(&svg, NON_ALPHANUMERIC)
+            ),
+            Err(_) => String::new(),
+        }
     }
 
-    /// Creates an in-memory SVG file that can be used to perform 2fa with Google Authenticator. The
-    /// `height` and `width` parameters are the minimun dimensions of the generated svg. When 0 is
+    /// Creates an in-memory SVG file that can be used to perform 2FA with Google Authenticator. The
+    /// `height` and `width` parameters are the minimum dimensions of the generated SVG. When 0 is
     /// supplied here, these values default to `200px`.
     ///
     /// ### Example
@@ -286,7 +308,7 @@ impl GoogleAuthenticator {
     ///     0,
     ///     0,
     ///     ErrorCorrectionLevel::Medium,
-    /// );
+    /// ).unwrap();
     /// ```
     #[cfg(feature = "with-qrcode")]
     pub fn qr_code(
@@ -300,7 +322,7 @@ impl GoogleAuthenticator {
     ) -> Result<String> {
         let width = if width == 0 { 200 } else { width };
         let height = if height == 0 { 200 } else { height };
-        let scheme = Self::create_scheme(name, secret, title);
+        let scheme = self.create_scheme(name, secret, title);
         let code = QrCode::with_error_correction_level(scheme.as_bytes(), level.into())?;
         Ok(code
             .render()
@@ -310,11 +332,16 @@ impl GoogleAuthenticator {
             .build())
     }
 
-    /// Creates a totp url.
-    fn create_scheme(name: &str, secret: &str, title: &str) -> String {
+    /// Creates a standard `otpauth://` URI.
+    fn create_scheme(&self, name: &str, secret: &str, title: &str) -> String {
         let name = utf8_percent_encode(name, NON_ALPHANUMERIC);
         let title = utf8_percent_encode(title, NON_ALPHANUMERIC);
-        format!("otpauth://totp/{}?secret={}&issuer={}", name, secret, title)
+        let normalized_secret = secret.trim_end_matches('=').to_ascii_uppercase();
+        let secret = utf8_percent_encode(&normalized_secret, NON_ALPHANUMERIC);
+        format!(
+            "otpauth://totp/{}?secret={}&issuer={}&algorithm=SHA1&digits={}&period={}",
+            name, secret, title, self.code_len, TIME_STEP_SECONDS
+        )
     }
 
     fn base32_decode(secret: &str) -> Result<Vec<u8>> {

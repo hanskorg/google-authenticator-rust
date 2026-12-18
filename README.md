@@ -69,7 +69,10 @@ fn main() {
 
 ## Get the secret QR code
 
-### Get Google Charts Url to make QR Code
+### Get QR code URL
+
+`qr_code_url` returns a local `data:image/svg+xml` URI and does not send the secret to a third-party
+service.
 
 ```rust
 use google_authenticator::{GoogleAuthenticator, ErrorCorrectionLevel};
@@ -92,6 +95,21 @@ use google_authenticator::GA_AUTH;
 fn main() {
     let secret = "I3VFM3JKMNDJCDH5BMBEEQAW6KJ6NOE3";
     println!("{}", qr_code_url!(&secret, "qr_code", "name"));
+}
+```
+
+### Get otpauth URL
+
+`otpauth_url` returns a standard `otpauth://` URI that can be passed to an authenticator app or an
+external QR code generator.
+
+```rust
+use google_authenticator::GoogleAuthenticator;
+
+fn main() {
+    let auth = GoogleAuthenticator::new();
+    let secret = "I3VFM3JKMNDJCDH5BMBEEQAW6KJ6NOE3";
+    println!("{}", auth.otpauth_url(secret, "alice@example.com", "Example"));
 }
 ```
 
