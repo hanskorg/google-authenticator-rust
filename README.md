@@ -1,6 +1,6 @@
 # GoogleAuthenticator
 
-[![Build Status](https://travis-ci.org/hanskorg/google-authenticator-rust.svg?branch=master)](https://travis-ci.org/hanskorg/google-authenticator-rust)
+[![CI](https://github.com/hanskorg/google-authenticator-rust/actions/workflows/ci.yml/badge.svg?event=push)](https://github.com/hanskorg/google-authenticator-rust/actions/workflows/ci.yml)
 ![Build Status](https://img.shields.io/crates/v/google-authenticator.svg)
 
 ## Introduction
@@ -18,7 +18,7 @@ Add this to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-google-authenticator = "0.2.0"
+google-authenticator = "0.5.0"
 ```
 
 ### C/C++ library
@@ -110,7 +110,7 @@ fn main() {
 
 ```toml
 [dependencies.google-authenticator]
-version = "0.2.0"
+version = "0.5.0"
 features = ["with-qrcode"]
 ```
 
